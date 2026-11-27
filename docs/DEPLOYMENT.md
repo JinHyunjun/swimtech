@@ -106,7 +106,7 @@ Render 서비스 이름은 기존 URL 호환을 위해 `swimtech-api`를 유지�
 Render 공식 문서 기준 Free Web Service는 15분 동안 인바운드 HTTP/WebSocket 트래픽이 없으면 중지되고 다음 요청에서 다시 시작한다. 로컬 파일시스템은 재시작·재배포 때 사라질 수 있으므로 사용자 데이터와 업로드 파일의 영속 저장소로 사용하지 않는다.
 
 - 공식 안내: <https://render.com/docs/free>
-- `.github/workflows/keep-warm.yml`은 14분 간격으로 DB를 조회하지 않는 `/api/ping`을 호출한다. GitHub Actions 지연이나 Render 정책을 가용성 보장으로 간주하면 안 된다.
+- `.github/workflows/keep-warm.yml`은 무료 실행시간 절약을 위해 예약 실행을 제거했다. 필요할 때만 수동으로 `/api/ping`을 확인한다. 유휴 절전을 허용하므로 첫 접속은 느릴 수 있다.
 - 데이터는 Neon에 저장한다.
 - 커뮤니티 이미지는 외부 영속 object storage가 설정된 경우에만 안정적으로 운영한다.
 
@@ -116,7 +116,7 @@ Render 공식 문서 기준 Free Web Service는 15분 동안 인바운드 HTTP/W
 2. pooled connection string을 `DATABASE_URL`로 등록한다.
 3. 기존 운영 스키마는 Alembic baseline `20260723_01`로 등록되었다. 현재 소스 head `20260909_11`까지 `02` 개인화 온보딩, `03` 세트 수행, `04` 클럽·반 역할, `05` 일정·출석·공지, `06` 테스트 세트/PB, `07` 계정 세션 버전, `08` QA 계정 분류, `09` 취소 가능한 결과 카드와 클럽 공개 캠페인, `10` 익명 QA 세션 결합 인덱스, `11` 취소 가능한 관리자 분석 PC 등록을 순차 적용한다.
 4. Render 시작 명령과 FastAPI lifespan이 모두 `alembic upgrade head`를 보장하며, 동시에 시작돼도 PostgreSQL advisory lock으로 직렬화한다.
-5. Render와 keep-warm은 `/api/ping`으로 프로세스만 확인해 Neon의 scale-to-zero를 방해하지 않는다.
+5. Render의 liveness probe는 `/api/ping`으로 프로세스만 확인한다. 외부의 예약 keep-warm은 사용하지 않는다. DB readiness는 배포 점검 시에만 사용한다.
 6. 배포 후 QA의 `/api/ready`가 `alembic_version`과 코드의 기대 리비전을 비교한다. 일치하지 않거나 DB를 읽지 못하면 503을 반환한다.
 7. 새 스키마 변경은 `api/alembic/versions/`에 순차 리비전으로 추가하고 `EXPECTED_SCHEMA_REVISION`과 운영 QA 기대값을 함께 갱신한다.
 8. 배포 전 `python -m alembic -c api/alembic.ini heads`가 단일 head인지 확인하고, 운영 API/UI 품질 게이트를 통과한 뒤 완료 처리한다.
@@ -166,7 +166,7 @@ Jira 이슈에는 코칭 과제 제목·설명·분류와 대상 학생 표시�
 | --- | --- | --- |
 | `render-deploy.yml` | `main`의 `api/**`, `render.yaml` 변경 | Render deploy hook |
 | `qa.yml` | `main` push·PR, 매일 09:00 KST, 수동 | 일괄 품질 게이트. 핵심 테스트, 인증된 배포 API/UI와 Postman 대표 흐름 검사 |
-| `keep-warm.yml` | 14분 간격, 수동 | Render DB 비의존 liveness ping |
+| `keep-warm.yml` | 수동 전용 | 필요 시 1회 Render DB 비의존 liveness ping |
 
 필요한 GitHub Secrets:
 

@@ -29,12 +29,26 @@ async function apiFetch(url, options = {}, swOpts = {}) {
 
   const text = await res.text();
   let json;
-  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  let validJson = true;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; validJson = false; }
 
   if (!res.ok) {
-    const msg = json?.detail ?? json?.message ?? `오류 ${res.status}`;
+    const temporary = [429, 502, 503, 504].includes(res.status);
+    const msg = temporary
+      ? (res.status === 429
+        ? '요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.'
+        : '서버가 절전에서 시작 중이거나 일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요. 입력 내용을 보관해 주세요.')
+      : (json?.detail ?? json?.message ?? `오류 ${res.status}`);
     if (window.SW?.showToast) window.SW.showToast(msg, "error");
-    throw Object.assign(new Error(msg), { status: res.status, body: json });
+    throw Object.assign(new Error(msg), { status: res.status, body: json, retryable: temporary });
+  }
+
+  // Cold-start proxies can return an HTML loading page with HTTP 200.
+  // Do not treat this as a successful save, and never retry a write automatically.
+  if (!validJson) {
+    const msg = '서버 응답을 확인하지 못했습니다. 입력 내용을 보관하고, 저장 여부를 확인한 뒤 다시 시도해 주세요.';
+    if (window.SW?.showToast) window.SW.showToast(msg, 'error');
+    throw Object.assign(new Error(msg), { status: res.status, body: null, retryable: false });
   }
 
   return json;
